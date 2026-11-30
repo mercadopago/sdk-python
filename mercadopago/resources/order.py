@@ -171,6 +171,33 @@ class Order(MPBase):
             request_options=request_options,
         )
 
+    def simulate_status(self, order_id, status_object, request_options=None):
+        """Simulates a Point order's final status using test credentials.
+
+        Args:
+            order_id: String identifier of the Point order.
+            status_object: Dict with the desired ``status`` and any
+                status-dependent payment method or detail fields.
+            request_options: Per-call configuration overrides.
+
+        Raises:
+            ValueError: If *order_id* is not a ``str`` or *status_object*
+                is not a ``dict``.
+
+        Returns:
+            dict: Response with status 204 and no content on success.
+        """
+        if not isinstance(order_id, str):
+            raise ValueError("Param order_id must be a string")
+        if not isinstance(status_object, dict):
+            raise ValueError("Param status_object must be a Dictionary")
+
+        return self._post(
+            uri=f"/v1/orders/{self._path_param(order_id)}/events",
+            data=status_object,
+            request_options=request_options,
+        )
+
     def cancel(self, order_id, request_options=None):
         """Cancels an existing order.
 
@@ -279,12 +306,20 @@ class Order(MPBase):
     def refund_transaction(self, order_id, transaction_object=None, request_options=None):
         """Refunds an order's transactions.
 
-        Pass *transaction_object* with an ``amount`` key for a partial
-        refund, or ``None`` for a full refund of every transaction.
+        For a Checkout API or Point partial refund, pass a dict with
+        ``transactions.payments`` containing payment ``id`` and ``amount``
+        entries. Checkout Pro split refunds instead use ``splits`` entries
+        with an integer ``user_id`` and optional ``amount``; Split 1:N
+        refunds use ``splits`` entries with a string ``receiver_id`` and
+        optional ``amount``. Pass ``None`` (the default) for a bodyless
+        full refund. The supplied dict is forwarded unchanged.
 
         Args:
             order_id: Identifier of the order to refund.
-            transaction_object: Optional dict for partial refund details.
+            transaction_object: Optional dict containing
+                ``transactions.payments`` for Checkout API/Point or ``splits``
+                for Checkout Pro/Split 1:N partial refunds. Omit for a
+                bodyless full refund.
             request_options: Per-call configuration overrides.
 
         Raises:

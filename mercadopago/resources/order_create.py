@@ -2,10 +2,10 @@
 
 These dataclasses model the ``POST /v1/orders`` request body. They are an
 optional, typed alternative to passing a plain ``dict`` to
-:meth:`~mercadopago.resources.order.Order.create`. Build the request with the
-dataclasses and convert it to a ``dict`` with ``dataclasses.asdict()``; ``None``
-fields are filtered out before serialization so the resulting JSON matches the
-dict path exactly.
+:meth:`~mercadopago.resources.order.Order.create`. Pass the request directly to
+``Order.create`` or use :func:`order_request_to_dict` to make a plain dictionary
+with ``None`` fields omitted. Calling ``dataclasses.asdict()`` alone retains
+``None`` fields.
 
 The dict path continues to work unchanged; these dataclasses are purely additive.
 """
@@ -65,8 +65,9 @@ def order_request_to_dict(request):
 class OrderCreateRequest:
     """Root request body for creating an order.
 
-    Optional typed alternative to a plain ``dict``. Convert with
-    ``dataclasses.asdict()``; ``None`` fields are filtered out before sending.
+    Optional typed alternative to a plain ``dict``. Pass this instance to
+    ``Order.create`` directly, or use ``order_request_to_dict`` to omit
+    ``None`` fields when building a plain dictionary.
 
     Attributes:
         type: Order type (e.g. ``"online"``). Type: str.
@@ -90,6 +91,12 @@ class OrderCreateRequest:
         shipment: Shipment configuration.
         integration_data: Integration metadata.
         additional_info: Free-form additional information (kept as-is).
+        splits: Split 1:N receivers; each receiver may specify an owner or
+            partner role and a description.
+        taxes: Array of Point, QR or QR CA tax dictionaries; Point tax
+            entries may contain ``payer_condition``.
+        discounts: QR discount details, including nested ``payment_methods``
+            entries with ``type`` and ``new_total_amount``.
     """
 
     type: Optional[str] = None
@@ -110,3 +117,26 @@ class OrderCreateRequest:
     shipment: Optional[ShipmentRequest] = None
     integration_data: Optional[OrderIntegrationData] = None
     additional_info: Optional[dict] = None
+    splits: Optional[List["OrderSplitRequest"]] = None
+    taxes: Optional[List[dict]] = None
+    discounts: Optional[dict] = None
+
+
+@dataclass
+class OrderSplitRequest:
+    """A Split 1:N receiver for an order.
+
+    The owner receives the merchant share; partners receive their respective
+    shares. Both roles are expressed by ``receiver_type`` when supplied.
+
+    Attributes:
+        receiver_id: Identifier of the owner or partner receiver. Type: str.
+        amount: Share assigned to the receiver as a decimal string. Type: str.
+        receiver_type: Receiver role, ``"owner"`` or ``"partner"``. Type: str.
+        description: Description of the receiver's share. Type: str.
+    """
+
+    receiver_id: Optional[str] = None
+    amount: Optional[str] = None
+    receiver_type: Optional[str] = None
+    description: Optional[str] = None
