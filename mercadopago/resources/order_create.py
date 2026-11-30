@@ -60,6 +60,54 @@ def order_request_to_dict(request):
     return _filter_none(asdict(request))
 
 
+@dataclass
+class OrderSplitRequest:
+    """Split 1:N receiver in an order creation request.
+
+    Attributes:
+        receiver_id: String identifier of the receiver.
+        amount: Amount assigned to the receiver as a decimal string.
+    """
+
+    receiver_id: Optional[str] = None
+    amount: Optional[str] = None
+
+
+@dataclass
+class OrderTaxRequest:
+    """Point or QR tax in an order creation request.
+
+    Attributes:
+        payer_condition: Payer condition for the tax.
+    """
+
+    payer_condition: Optional[str] = None
+
+
+@dataclass
+class OrderDiscountPaymentMethodRequest:
+    """Payment method eligible for a QR discount.
+
+    Attributes:
+        type: Payment method type.
+        new_total_amount: Discounted total for this method as a decimal string.
+    """
+
+    type: Optional[str] = None
+    new_total_amount: Optional[str] = None
+
+
+@dataclass
+class OrderDiscountRequest:
+    """QR discount configuration in an order creation request.
+
+    Attributes:
+        payment_methods: Methods and their discounted totals.
+    """
+
+    payment_methods: Optional[List[Union[OrderDiscountPaymentMethodRequest, dict]]] = None
+
+
 # pylint: disable=too-many-instance-attributes  # DTO: fields mirror the Orders API root request contract
 @dataclass
 class OrderCreateRequest:
@@ -90,6 +138,10 @@ class OrderCreateRequest:
         shipment: Shipment configuration.
         integration_data: Integration metadata.
         additional_info: Free-form additional information (kept as-is).
+        splits: Split 1:N receivers, with string ``receiver_id`` values.
+        taxes: Point and QR taxes; entries may include ``payer_condition``.
+        discounts: QR discounts, including ``payment_methods`` entries with
+            ``type`` and ``new_total_amount``.
     """
 
     type: Optional[str] = None
@@ -110,3 +162,6 @@ class OrderCreateRequest:
     shipment: Optional[ShipmentRequest] = None
     integration_data: Optional[OrderIntegrationData] = None
     additional_info: Optional[dict] = None
+    splits: Optional[List[Union[OrderSplitRequest, dict]]] = None
+    taxes: Optional[List[Union[OrderTaxRequest, dict]]] = None
+    discounts: Optional[Union[OrderDiscountRequest, dict]] = None

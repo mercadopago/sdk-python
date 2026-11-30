@@ -76,6 +76,8 @@ class OrderTransactionRequest:
 
     Attributes:
         payments: List of payment transactions for the order.
+        cash_outs: QR CA withdrawal transactions, each as a request dict.
     """
 
     payments: Optional[List[OrderPaymentRequest]] = None
+    cash_outs: Optional[List[dict]] = None
