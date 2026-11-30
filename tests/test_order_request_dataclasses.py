@@ -503,5 +503,102 @@ class TestFullyTypedAPChain(unittest.TestCase):
         )
 
 
+class _OrderContractHttpClient(_CapturingHttpClient):
+    """Record the transport call without changing the existing create tests."""
+
+    def __init__(self):
+        super().__init__()
+        self.last_headers = None
+        self.last_params = None
+        self.last_timeout = None
+        self.last_maxretries = None
+        self.last_retry_on = None
+
+    def post(self, url, headers, data=None, params=None, timeout=None,
+             maxretries=None, retry_on=None, backoff_factor=None):
+        self.last_headers = headers
+        self.last_params = params
+        self.last_timeout = timeout
+        self.last_maxretries = maxretries
+        self.last_retry_on = retry_on
+        super().post(url, headers, data, params, timeout, maxretries,
+                     retry_on, backoff_factor)
+        if url.endswith("/events"):
+            return {"status": 204, "response": None}
+        return {"status": 201, "response": {"id": "REFUND_ID"}}
+
+
+class TestOrderPublicHttpContract(unittest.TestCase):
+    def setUp(self):
+        self.http = _OrderContractHttpClient()
+        self.sdk = mercadopago.SDK("test-token", http_client=self.http)
+        self.options = mercadopago.config.RequestOptions(
+            connection_timeout=7.0, max_retries=2,
+            custom_headers={"x-idempotency-key": "explicit-key"},
+            retry_on=[503],
+        )
+
+    def assert_wire(self, suffix, payload):
+        self.assertEqual(self.http.last_url,
+                         "https://api.mercadopago.com/v1/orders/" + suffix)
+        self.assertEqual(self.http.last_params, None)
+        self.assertEqual(self.http.last_data, None if payload is None else json.dumps(payload))
+        self.assertEqual(self.http.last_headers["Authorization"], "Bearer test-token")
+        self.assertEqual(self.http.last_headers["x-idempotency-key"], "explicit-key")
+        self.assertEqual(self.http.last_headers["Content-type"], "application/json")
+        self.assertEqual(self.http.last_timeout, 7.0)
+        self.assertEqual(self.http.last_maxretries, 2)
+        self.assertEqual(self.http.last_retry_on, [503])
+
+    def test_point_status_simulation_variants_and_no_content(self):
+        variants = (
+            {"status": "processed", "payment_method_type": "credit_card",
+             "payment_method_id": "visa", "installments": 3,
+             "status_detail": "accredited"},
+            {"status": "failed", "payment_method_type": "debit_card",
+             "payment_method_id": "master", "status_detail": "high_risk"},
+            {"status": "canceled"},
+            {"status": "expired"},
+            {"status": "refunded"},
+            {"status": "action_required"},
+        )
+        for payload in variants:
+            with self.subTest(payload=payload):
+                result = self.sdk.order().simulate_status(
+                    "ORDER /1", payload, request_options=self.options)
+                self.assert_wire("ORDER%20%2F1/events", payload)
+                self.assertEqual(result, {"status": 204, "response": None})
+                self.assertIsNone(result["response"])
+
+    def test_partial_refund_transaction_variants(self):
+        variants = (
+            {"transactions": [{"id": "PAY_CHECKOUT", "amount": "25.00"}]},
+            {"transactions": [{"id": "PAY_POINT", "amount": "25.00"}]},
+            {"splits": [{"user_id": 123, "amount": "25.00"}]},
+            {"splits": [{"receiver_id": "SELLER_1", "amount": "25.00"}]},
+        )
+        for payload in variants:
+            with self.subTest(payload=payload):
+                result = self.sdk.order().refund_transaction(
+                    "ORDER /1", payload, request_options=self.options)
+                self.assert_wire("ORDER%20%2F1/refund", payload)
+                self.assertEqual(result["status"], 201)
+
+    def test_full_refund_omits_body_and_alias_preserves_payload(self):
+        result = self.sdk.order().refund_transaction(
+            "ORDER /1", request_options=self.options)
+        self.assert_wire("ORDER%20%2F1/refund", None)
+        self.assertEqual(result["status"], 201)
+        payload = {"transactions": [{"id": "PAY_ALIAS", "amount": "10.00"}]}
+        self.sdk.order().refund("ORDER /1", payload, request_options=self.options)
+        self.assert_wire("ORDER%20%2F1/refund", payload)
+
+    def test_explicit_none_refund_stays_bodyless(self):
+        result = self.sdk.order().refund_transaction(
+            "ORDER /1", None, request_options=self.options)
+        self.assert_wire("ORDER%20%2F1/refund", None)
+        self.assertEqual(result["status"], 201)
+
+
 if __name__ == "__main__":
     unittest.main()

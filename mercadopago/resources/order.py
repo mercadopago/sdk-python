@@ -276,15 +276,43 @@ class Order(MPBase):
             request_options=request_options,
         )
 
+    def simulate_status(self, order_id, status_object, request_options=None):
+        """Simulates a Point order status using test credentials.
+
+        Args:
+            order_id: Identifier of the Point order.
+            status_object: Dict with required ``status``. For ``processed`` or
+                ``failed``, payment method details and credit-card installments
+                may apply; ``canceled``, ``expired``, ``refunded``, and
+                ``action_required`` use status alone. The dict is forwarded
+                unchanged, without client-side status validation.
+            request_options: Per-call configuration overrides.
+
+        Returns:
+            dict: Response envelope with status 204 and no response body.
+
+        Reference: Point Orders POST /v1/orders/{order_id}/events.
+        """
+        return self._post(
+            uri="/v1/orders/{}/events".format(self._path_param(order_id)),
+            data=status_object,
+            request_options=request_options,
+        )
+
     def refund_transaction(self, order_id, transaction_object=None, request_options=None):
         """Refunds an order's transactions.
 
-        Pass *transaction_object* with an ``amount`` key for a partial
-        refund, or ``None`` for a full refund of every transaction.
+        For a partial Checkout API or Point refund, pass
+        ``{"transactions": [{"id": "PAY...", "amount": "25.00"}]}``.
+        Checkout Pro split refunds instead use
+        ``{"splits": [{"user_id": "USER_ID", "amount": "25.00"}]}``,
+        while Split 1:N split refunds use
+        ``{"splits": [{"receiver_id": "RECEIVER_ID", "amount": "25.00"}]}``.
+        Omit *transaction_object* (or pass ``None``) for a bodyless full refund.
 
         Args:
             order_id: Identifier of the order to refund.
-            transaction_object: Optional dict for partial refund details.
+            transaction_object: Optional dict with the applicable nested refund details.
             request_options: Per-call configuration overrides.
 
         Raises:
