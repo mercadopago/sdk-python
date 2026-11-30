@@ -9,8 +9,10 @@ These tests do not hit the live API. They verify:
 import dataclasses
 import json
 import unittest
+from unittest.mock import Mock, patch
 
 import mercadopago
+from mercadopago.config import RequestOptions
 from mercadopago.http import HttpClient
 from mercadopago.resources.item import ItemRequest
 from mercadopago.resources.order_automatic_payments import OrderAutomaticPayments
@@ -223,6 +225,107 @@ class TestOrderCreateRequestRootFields(unittest.TestCase):
     def test_helper_rejects_non_dataclass(self):
         with self.assertRaises(TypeError):
             order_request_to_dict({"type": "online"})
+
+
+class TestOrderCreateWireVariants(unittest.TestCase):
+    """Verify variant-specific typed create bodies through the public method."""
+
+    def test_split_one_to_many_exact_json(self):
+        from mercadopago.resources.order_create import OrderSplitRequest
+
+        sdk, http = _make_sdk()
+        request = OrderCreateRequest(
+            type="online", total_amount="20.00",
+            splits=[OrderSplitRequest(receiver_id="12345", amount="20.00")],
+        )
+        result = sdk.order().create(request)
+        self.assertEqual(result["status"], 201)
+        self.assertEqual(http.last_url, "https://api.mercadopago.com/v1/orders")
+        self.assertEqual(http.last_data, json.dumps({
+            "type": "online", "total_amount": "20.00",
+            "splits": [{"receiver_id": "12345", "amount": "20.00"}],
+        }))
+
+    def test_point_taxes_exact_json(self):
+        from mercadopago.resources.order_create import OrderTaxRequest
+
+        sdk, http = _make_sdk()
+        sdk.order().create(OrderCreateRequest(
+            type="point", taxes=[OrderTaxRequest(payer_condition="payment_exempt_iva")],
+        ))
+        self.assertEqual(http.last_url, "https://api.mercadopago.com/v1/orders")
+        self.assertEqual(http.last_data, json.dumps({
+            "type": "point", "taxes": [{"payer_condition": "payment_exempt_iva"}],
+        }))
+
+    def test_qr_discounts_and_taxes_exact_json(self):
+        from mercadopago.resources.order_create import (
+            OrderDiscountPaymentMethodRequest,
+            OrderDiscountRequest,
+            OrderTaxRequest,
+        )
+
+        sdk, http = _make_sdk()
+        sdk.order().create(OrderCreateRequest(
+            type="qr",
+            taxes=[OrderTaxRequest(payer_condition="payment_taxable_iva")],
+            discounts=OrderDiscountRequest(payment_methods=[
+                OrderDiscountPaymentMethodRequest(type="credit_card", new_total_amount="10.00"),
+            ]),
+        ))
+        self.assertEqual(http.last_url, "https://api.mercadopago.com/v1/orders")
+        self.assertEqual(http.last_data, json.dumps({
+            "type": "qr", "taxes": [{"payer_condition": "payment_taxable_iva"}],
+            "discounts": {"payment_methods": [
+                {"type": "credit_card", "new_total_amount": "10.00"},
+            ]},
+        }))
+
+    def test_qr_ca_discounts_and_cash_outs_exact_json(self):
+        from mercadopago.resources.order_create import (
+            OrderDiscountPaymentMethodRequest,
+            OrderDiscountRequest,
+            OrderTaxRequest,
+        )
+
+        sdk, http = _make_sdk()
+        sdk.order().create(OrderCreateRequest(
+            type="qr",
+            transactions=OrderTransactionRequest(cash_outs=[{"amount": "5.00"}]),
+            taxes=[OrderTaxRequest(payer_condition="payment_taxable_iva")],
+            discounts=OrderDiscountRequest(payment_methods=[
+                OrderDiscountPaymentMethodRequest(type="account_money", new_total_amount="15.00"),
+            ]),
+        ))
+        self.assertEqual(http.last_url, "https://api.mercadopago.com/v1/orders")
+        self.assertEqual(http.last_data, json.dumps({
+            "type": "qr", "transactions": {"cash_outs": [{"amount": "5.00"}]},
+            "taxes": [{"payer_condition": "payment_taxable_iva"}],
+            "discounts": {"payment_methods": [
+                {"type": "account_money", "new_total_amount": "15.00"},
+            ]},
+        }))
+
+    def test_omission_and_explicit_values_preserved(self):
+        sdk, http = _make_sdk()
+        sdk.order().create(OrderCreateRequest(type="qr", transactions=OrderTransactionRequest()))
+        self.assertEqual(http.last_data, json.dumps({"type": "qr", "transactions": {}}))
+        sdk.order().create(OrderCreateRequest(type="online", splits=[]))
+        self.assertEqual(http.last_data, json.dumps({"type": "online", "splits": []}))
+        sdk.order().create(OrderCreateRequest(
+            type="qr", taxes=[],
+            discounts={"payment_methods": [{"type": "credit_card", "new_total_amount": "0.00"}]},
+        ))
+        self.assertEqual(http.last_data, json.dumps({
+            "type": "qr", "taxes": [],
+            "discounts": {"payment_methods": [
+                {"type": "credit_card", "new_total_amount": "0.00"},
+            ]},
+        }))
+        self.assertEqual(
+            [entry.name for entry in dataclasses.fields(OrderCreateRequest)][-3:],
+            ["splits", "taxes", "discounts"],
+        )
 
 
 class TestOrderCreateDualPath(unittest.TestCase):
@@ -500,6 +603,97 @@ class TestFullyTypedAPChain(unittest.TestCase):
         self.assertEqual(
             json.loads(http_typed.last_data),
             json.loads(http_dict.last_data),
+        )
+
+
+class TestOrderEventsAndRefundWire(unittest.TestCase):
+    """Exercise public Orders methods through the real HTTP adapter, offline."""
+
+    def _post(self, call, status=201, body=None):
+        response = Mock(status_code=status, content=b"" if status == 204 else b"{}")
+        if status != 204:
+            response.json.return_value = body if body is not None else {"id": "refund-1"}
+        with patch("mercadopago.http.http_client.requests.Session") as session_factory:
+            session = session_factory.return_value.__enter__.return_value
+            session.request.return_value = response
+            result = call(mercadopago.SDK("TEST_TOKEN"))
+            args, kwargs = session.request.call_args
+        return result, args, kwargs, response
+
+    def test_simulate_point_status_204(self):
+        payload = {
+            "status": "processed", "payment_method_id": "visa",
+            "payment_method_type": "credit_card", "status_detail": "accredited",
+            "installments": 2,
+        }
+        options = RequestOptions()
+        options.access_token = "TEST_TOKEN"
+        with patch.object(options, "get_headers", return_value={
+            "Authorization": "Bearer TEST_TOKEN", "X-Test-Option": "event",
+        }):
+            result, args, kwargs, response = self._post(
+                lambda sdk: sdk.order().simulate_status("point/one two", payload, options),
+                status=204,
+            )
+        self.assertEqual(args, ("POST", "https://api.mercadopago.com/v1/orders/point%2Fone%20two/events"))
+        self.assertEqual(json.loads(kwargs["data"]), payload)
+        self.assertEqual(kwargs["headers"]["X-Test-Option"], "event")
+        self.assertEqual(kwargs["headers"]["Content-type"], "application/json")
+        self.assertIsNone(kwargs["params"])
+        self.assertIsInstance(result, mercadopago.MPResponse)
+        self.assertEqual(result, {"status": 204, "response": None})
+        response.json.assert_not_called()
+
+    def test_simulate_failed_status_forwarded(self):
+        payload = {"status": "failed", "status_detail": "insufficient_amount"}
+        result, args, kwargs, _ = self._post(
+            lambda sdk: sdk.order().simulate_status("point-2", payload), status=204,
+        )
+        self.assertEqual(args[0], "POST")
+        self.assertEqual(json.loads(kwargs["data"]), payload)
+        self.assertEqual(result.status_code, 204)
+
+    def _assert_refund(self, payload, alias=False):
+        options = RequestOptions()
+        options.access_token = "TEST_TOKEN"
+        with patch.object(options, "get_headers", return_value={
+            "Authorization": "Bearer TEST_TOKEN", "X-Test-Option": "refund",
+        }):
+            def call(sdk):
+                order = sdk.order()
+                if alias:
+                    return order.refund("order/one", payload, options)
+                return order.refund_transaction("order/one", payload, options)
+
+            result, args, kwargs, _ = self._post(call)
+        self.assertEqual(args, ("POST", "https://api.mercadopago.com/v1/orders/order%2Fone/refund"))
+        self.assertEqual(kwargs["headers"]["X-Test-Option"], "refund")
+        self.assertIsNone(kwargs["params"])
+        self.assertEqual(kwargs["data"], None if payload is None else json.dumps(payload))
+        self.assertEqual(result["status"], 201)
+
+    def test_full_refund_has_no_body(self):
+        self._assert_refund(None)
+
+    def test_full_refund_alias_has_no_body(self):
+        self._assert_refund(None, alias=True)
+
+    def test_checkout_api_partial_refund(self):
+        self._assert_refund({"transactions": [{"id": "checkout-tx", "amount": "10.00"}]})
+
+    def test_point_partial_refund(self):
+        self._assert_refund({"transactions": [{"id": "point-tx", "amount": "5.00"}]})
+
+    def test_checkout_pro_split_refund(self):
+        self._assert_refund({"splits": [{"user_id": 12345, "amount": "7.00"}]})
+
+    def test_split_one_to_many_refund(self):
+        self._assert_refund({"splits": [{"receiver_id": "seller-1", "amount": "3.00"}]})
+
+    def test_refund_alias_preserves_nested_body(self):
+        self._assert_refund(
+            {"transactions": [{"id": "checkout-tx", "amount": "10.00"}]},
+            alias=True,
         )
 
 

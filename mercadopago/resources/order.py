@@ -196,6 +196,28 @@ class Order(MPBase):
             request_options=request_options,
         )
 
+    def simulate_status(self, order_id, status_object, request_options=None):
+        """Simulates a Point order status change.
+
+        Args:
+            order_id: Identifier of the Point order.
+            status_object: Status-dependent JSON event fields to send as a dict.
+            request_options: Per-call configuration overrides.
+
+        Returns:
+            dict: Empty response with HTTP status 204 on success.
+        """
+        if not isinstance(order_id, str):
+            raise ValueError("Param order_id must be a string")
+        if not isinstance(status_object, dict):
+            raise ValueError("Param status_object must be a Dictionary")
+
+        return self._post(
+            uri=f"/v1/orders/{self._path_param(order_id)}/events",
+            data=status_object,
+            request_options=request_options,
+        )
+
     def capture(self, order_id, request_options=None):
         """Captures a previously authorised order.
 
@@ -279,12 +301,18 @@ class Order(MPBase):
     def refund_transaction(self, order_id, transaction_object=None, request_options=None):
         """Refunds an order's transactions.
 
-        Pass *transaction_object* with an ``amount`` key for a partial
-        refund, or ``None`` for a full refund of every transaction.
+        For a partial Checkout API or Point refund, pass a dict with
+        ``transactions`` containing an entry with ``id`` and ``amount``.
+        Checkout Pro partial refunds use ``splits`` entries with an integer
+        ``user_id`` and ``amount``; Split 1:N uses ``splits`` entries with a
+        string ``receiver_id`` and ``amount``. Omit *transaction_object*
+        (or pass ``None``) for a full refund of every transaction.
 
         Args:
             order_id: Identifier of the order to refund.
-            transaction_object: Optional dict for partial refund details.
+            transaction_object: Optional dict containing ``transactions``
+                (Checkout API or Point) or ``splits`` (Checkout Pro or
+                Split 1:N) for a partial refund; ``None`` sends no body.
             request_options: Per-call configuration overrides.
 
         Raises:
