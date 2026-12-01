@@ -307,8 +307,10 @@ class Order(MPBase):
         """Refunds an order's transactions.
 
         For a Checkout API or Point partial refund, pass a dict with
-        ``transactions.payments`` containing payment ``id`` and ``amount``
-        entries. Checkout Pro split refunds instead use ``splits`` entries
+        a ``transactions`` array containing payment ``id`` and ``amount``
+        entries, for example
+        ``{"transactions": [{"id": "PAY-123", "amount": "25.00"}]}``.
+        Checkout Pro split refunds instead use ``splits`` entries
         with an integer ``user_id`` and optional ``amount``; Split 1:N
         refunds use ``splits`` entries with a string ``receiver_id`` and
         optional ``amount``. Pass ``None`` (the default) for a bodyless
@@ -317,14 +319,13 @@ class Order(MPBase):
         Args:
             order_id: Identifier of the order to refund.
             transaction_object: Optional dict containing
-                ``transactions.payments`` for Checkout API/Point or ``splits``
+                a ``transactions`` array for Checkout API/Point or ``splits``
                 for Checkout Pro/Split 1:N partial refunds. Omit for a
                 bodyless full refund.
             request_options: Per-call configuration overrides.
 
         Raises:
             ValueError: If *transaction_object* is provided but not a ``dict``.
-            Exception: If the API does not return HTTP 201.
 
         Returns:
             dict: Refund confirmation response.

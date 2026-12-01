@@ -91,8 +91,8 @@ class OrderCreateRequest:
         shipment: Shipment configuration.
         integration_data: Integration metadata.
         additional_info: Free-form additional information (kept as-is).
-        splits: Split 1:N receivers; each receiver may specify an owner or
-            partner role and a description.
+        splits: Split 1:N receivers. The API requires each receiver's ID,
+            amount and owner or partner role; the description is optional.
         taxes: Array of Point, QR or QR CA tax dictionaries; Point tax
             entries may contain ``payer_condition``.
         discounts: QR discount details, including nested ``payment_methods``
@@ -127,13 +127,16 @@ class OrderSplitRequest:
     """A Split 1:N receiver for an order.
 
     The owner receives the merchant share; partners receive their respective
-    shares. Both roles are expressed by ``receiver_type`` when supplied.
+    shares. The API requires ``receiver_id``, ``amount`` and
+    ``receiver_type`` (``"owner"`` or ``"partner"``); ``description`` is
+    optional. Defaults allow incremental construction of this dataclass;
+    callers must supply the required API fields before creating an order.
 
     Attributes:
-        receiver_id: Identifier of the owner or partner receiver. Type: str.
-        amount: Share assigned to the receiver as a decimal string. Type: str.
-        receiver_type: Receiver role, ``"owner"`` or ``"partner"``. Type: str.
-        description: Description of the receiver's share. Type: str.
+        receiver_id: Required API identifier of the owner or partner. Type: str.
+        amount: Required API share as a decimal string. Type: str.
+        receiver_type: Required API role, ``"owner"`` or ``"partner"``. Type: str.
+        description: Optional description of the receiver's share. Type: str.
     """
 
     receiver_id: Optional[str] = None

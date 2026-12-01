@@ -306,7 +306,7 @@ class TestOrderCreateDualPath(unittest.TestCase):
         minimal = OrderCreateRequest(
             type="online",
             total_amount="250.00",
-            splits=[OrderSplitRequest("123456", "250.00")],
+            splits=[OrderSplitRequest("123456", "250.00", "owner")],
         )
         self.assertEqual(sdk.order().create(minimal)["status"], 201)
         self.assertTrue(http.last_url.endswith("/v1/orders"))
@@ -314,18 +314,20 @@ class TestOrderCreateDualPath(unittest.TestCase):
         self.assertEqual(
             sent_minimal,
             {"type": "online", "total_amount": "250.00",
-             "splits": [{"receiver_id": "123456", "amount": "250.00"}]},
+             "splits": [{"receiver_id": "123456", "amount": "250.00",
+                         "receiver_type": "owner"}]},
         )
-        self.assertNotIn("receiver_type", sent_minimal["splits"][0])
+        self.assertEqual("owner", sent_minimal["splits"][0]["receiver_type"])
         self.assertNotIn("description", sent_minimal["splits"][0])
         self.assertEqual(
             http.last_data,
             json.dumps({"type": "online", "total_amount": "250.00",
-                        "splits": [{"receiver_id": "123456", "amount": "250.00"}]}),
+                        "splits": [{"receiver_id": "123456", "amount": "250.00",
+                                    "receiver_type": "owner"}]}),
         )
         self.assertEqual(
-            order_request_to_dict(OrderSplitRequest("123456", "250.00")),
-            {"receiver_id": "123456", "amount": "250.00"},
+            order_request_to_dict(OrderSplitRequest("123456", "250.00", "owner")),
+            {"receiver_id": "123456", "amount": "250.00", "receiver_type": "owner"},
         )
 
     def test_point_taxes_typed_wire_body(self):
@@ -697,12 +699,12 @@ class TestOrderRefundWire(unittest.TestCase):
 
     def test_partial_refund_variants(self):
         payloads = (
-            ("Checkout API", {"transactions": {"payments": [
+            ("Checkout API", {"transactions": [
                 {"id": "PAY-CHECKOUT", "amount": "10.00"}
-            ]}}),
-            ("Point", {"transactions": {"payments": [
+            ]}),
+            ("Point", {"transactions": [
                 {"id": "PAY-POINT", "amount": "20.00"}
-            ]}}),
+            ]}),
             ("Checkout Pro", {"splits": [
                 {"user_id": 123456, "amount": "30.00"}
             ]}),
