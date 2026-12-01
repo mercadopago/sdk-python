@@ -129,8 +129,8 @@ class OrderSplitRequest:
     The owner receives the merchant share; partners receive their respective
     shares. The API requires ``receiver_id``, ``amount`` and
     ``receiver_type`` (``"owner"`` or ``"partner"``); ``description`` is
-    optional. Defaults allow incremental construction of this dataclass;
-    callers must supply the required API fields before creating an order.
+    optional. The three required API fields are also required constructor
+    arguments, so an incomplete split cannot be built accidentally.
 
     Attributes:
         receiver_id: Required API identifier of the owner or partner. Type: str.
@@ -139,7 +139,7 @@ class OrderSplitRequest:
         description: Optional description of the receiver's share. Type: str.
     """
 
-    receiver_id: Optional[str] = None
-    amount: Optional[str] = None
-    receiver_type: Optional[str] = None
+    receiver_id: str
+    amount: str
+    receiver_type: str
     description: Optional[str] = None

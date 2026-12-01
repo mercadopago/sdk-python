@@ -330,6 +330,19 @@ class TestOrderCreateDualPath(unittest.TestCase):
             {"receiver_id": "123456", "amount": "250.00", "receiver_type": "owner"},
         )
 
+    def test_split_missing_required_fields_never_sends_request(self):
+        required = {"receiver_id": "123456", "amount": "250.00",
+                    "receiver_type": "owner"}
+        for missing in required:
+            with self.subTest(missing=missing):
+                sdk, http = _make_sdk()
+                fields = {key: value for key, value in required.items()
+                          if key != missing}
+                with self.assertRaisesRegex(TypeError, missing):
+                    sdk.order().create(OrderCreateRequest(
+                        type="online", splits=[OrderSplitRequest(**fields)]))
+                self.assertIsNone(http.last_url)
+
     def test_point_taxes_typed_wire_body(self):
         sdk, http = _make_sdk()
         typed = OrderCreateRequest(
