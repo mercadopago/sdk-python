@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.0] - 2026-12-01
+
+### Added
+- **Orders Split 1:N**: add `OrderSplitRequest` and the `splits` request field. Split receivers require `receiver_id`, `amount`, and `receiver_type`; `description` is optional.
+- **Point and QR request fields**: add `taxes`, QR `discounts`, and `transactions.cash_outs` to the Orders request models.
+- **Point integration tests**: add `sdk.order().simulate_status()` for the Orders events endpoint.
+
+### Fixed
+- Correct Orders refund documentation and examples for the `transactions` array and product-specific split payloads.
+
 ## [3.6.1] - 2026-11-13
 
 ### Fixed

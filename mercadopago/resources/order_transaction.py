@@ -1,9 +1,10 @@
 """Dataclasses for the transactions payload in Orders API requests.
 
-These dataclasses model the ``transactions.payments[]`` structure of the
-``POST /v1/orders`` request body. They complete the typed chain started by
-:class:`~mercadopago.resources.order_create.OrderCreateRequest`, allowing
-Automatic Payments fields to be built without raw dicts.
+These dataclasses model the ``transactions.payments[]`` and
+``transactions.cash_outs[]`` structures of the ``POST /v1/orders`` request
+body. They complete the typed payment chain started by
+:class:`~mercadopago.resources.order_create.OrderCreateRequest`, while QR
+cash-out entries remain documented nested dictionaries.
 
 The plain dict path continues to work unchanged; these dataclasses are
 purely additive.
@@ -76,6 +77,9 @@ class OrderTransactionRequest:
 
     Attributes:
         payments: List of payment transactions for the order.
+        cash_outs: QR cash-out transactions, supplied as documented nested
+            dictionaries (including ``amount`` and optional ``additional_info``).
     """
 
     payments: Optional[List[OrderPaymentRequest]] = None
+    cash_outs: Optional[List[dict]] = None
