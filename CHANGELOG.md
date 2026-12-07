@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Credential-on-file payments example**: `examples/payment/create_payment_credential_on_file.py` covers the CIT, recurring MIT and unscheduled MIT charges of the Payments API, sending `X-Expand-Response-Nodes: gateway.reference` and resending `network_transaction_id` / `network_transaction_link_id` as `network_data`.
+- **Tests**: pin that `payment().create()` keeps `first_transaction: False`, `network_data` and `reference` in the body, forwards the expansion header, and returns `expanded.gateway.reference` identifiers unchanged.
+
 ## [3.7.0] - 2026-12-01
 
 ### Added

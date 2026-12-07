@@ -1,6 +1,9 @@
 """Unit tests for the Payment resource using a mock HTTP client."""
+import json
 import unittest
 import warnings
+
+from mercadopago.config import RequestOptions
 
 from tests.base_client_test import BaseClientTest
 
@@ -149,6 +152,68 @@ class TestPayment(BaseClientTest):
     def test_create_raises_for_non_dict(self):
         with self.assertRaises(ValueError):
             self.sdk.payment().create("not-a-dict")
+
+    def test_create_credential_on_file_mit_keeps_contract_fields(self):
+        self.mock_post({"id": 20792195337, "status": "approved"})
+        request_options = RequestOptions(
+            access_token="TEST_TOKEN",
+            custom_headers={"X-Expand-Response-Nodes": "gateway.reference"},
+        )
+
+        self.sdk.payment().create(
+            {
+                "transaction_amount": 100,
+                "token": "CARD_TOKEN",
+                "payment_method_id": "master",
+                "payer": {"type": "customer", "id": "CUSTOMER_ID"},
+                "point_of_interaction": {
+                    "type": "CREDENTIAL_ON_FILE",
+                    "sub_type": "recurring",
+                    "transaction_data": {
+                        "first_transaction": False,
+                        "storage": "stored",
+                        "transaction_initiator": "merchant",
+                        "network_data": {
+                            "transaction_id": "MDSKDILUR0909",
+                            "transaction_link_id": "8fhc6lioSIexrqS6au-SPA",
+                        },
+                        "reference": {"id": "20792195335"},
+                    },
+                },
+            },
+            request_options,
+        )
+
+        call = self.mock_http.post.call_args.kwargs
+        transaction_data = json.loads(call["data"])["point_of_interaction"]["transaction_data"]
+        self.assertIs(False, transaction_data["first_transaction"])
+        self.assertEqual("stored", transaction_data["storage"])
+        self.assertEqual("merchant", transaction_data["transaction_initiator"])
+        self.assertEqual("8fhc6lioSIexrqS6au-SPA", transaction_data["network_data"]["transaction_link_id"])
+        self.assertEqual("20792195335", transaction_data["reference"]["id"])
+        self.assertEqual("gateway.reference", call["headers"].get("X-Expand-Response-Nodes"))
+
+    def test_create_returns_expanded_gateway_network_identifiers(self):
+        self.mock_post(
+            {
+                "id": 20792195337,
+                "point_of_interaction": None,
+                "expanded": {
+                    "gateway": {
+                        "reference": {
+                            "network_transaction_id": "MDSNGCVWM0917",
+                            "network_transaction_link_id": "Io20sTh_QtWjHMkJ047gmw",
+                        }
+                    }
+                },
+            }
+        )
+
+        result = self.sdk.payment().create({"transaction_amount": 100})
+
+        reference = result["response"]["expanded"]["gateway"]["reference"]
+        self.assertEqual("MDSNGCVWM0917", reference["network_transaction_id"])
+        self.assertEqual("Io20sTh_QtWjHMkJ047gmw", reference["network_transaction_link_id"])
 
 
 if __name__ == "__main__":

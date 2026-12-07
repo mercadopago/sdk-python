@@ -23,6 +23,7 @@ Before production use, persist the idempotency key and handle typed exceptions. 
 | Goal | API | Examples |
 |---|---|---|
 | Create a hosted checkout | Preferences API | [`mercadopago/examples/preference/`](../mercadopago/examples/preference/) |
+| Charge a stored card (credential on file: CIT, recurring MIT, unscheduled MIT) | Payments API | [`payment/create_payment_credential_on_file.py`](payment/create_payment_credential_on_file.py) |
 | Connect a seller account | OAuth API | [`mercadopago/examples/oauth/`](../mercadopago/examples/oauth/) |
 
 ## Before running an example
