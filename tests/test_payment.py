@@ -215,6 +215,48 @@ class TestPayment(BaseClientTest):
         self.assertEqual("MDSNGCVWM0917", reference["network_transaction_id"])
         self.assertEqual("Io20sTh_QtWjHMkJ047gmw", reference["network_transaction_link_id"])
 
+    def test_create_credential_on_file_keeps_optional_location(self):
+        self.mock_post({"id": 20792195338, "status": "approved"})
+
+        self.sdk.payment().create(
+            {
+                "transaction_amount": 100,
+                "point_of_interaction": {
+                    "type": "CREDENTIAL_ON_FILE",
+                    "sub_type": "unscheduled",
+                    "location": {"state_id": "AR-B", "source": "collector"},
+                    "transaction_data": {
+                        "first_transaction": False,
+                        "storage": "stored",
+                        "transaction_initiator": "merchant",
+                    },
+                },
+            }
+        )
+
+        body = json.loads(self.mock_http.post.call_args.kwargs["data"])
+        self.assertEqual(
+            {"state_id": "AR-B", "source": "collector"},
+            body["point_of_interaction"]["location"],
+        )
+
+    def test_get_returns_point_of_interaction_location(self):
+        self.mock_get(
+            {
+                "id": 20792195338,
+                "point_of_interaction": {
+                    "type": "CREDENTIAL_ON_FILE",
+                    "location": {"state_id": "AR-B", "source": "collector"},
+                },
+            }
+        )
+
+        result = self.sdk.payment().get(20792195338)
+
+        location = result["response"]["point_of_interaction"]["location"]
+        self.assertEqual("AR-B", location["state_id"])
+        self.assertEqual("collector", location["source"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -57,6 +57,9 @@ cit_result = sdk.payment().create(
         "point_of_interaction": {
             "type": "CREDENTIAL_ON_FILE",
             "sub_type": "recurring",
+            # Optional: sellers that must report the province/state for tax purposes can add
+            # "location": {"state_id": "AR-B", "source": "collector"}
+            # (source: "collector", "payer", "store" or "shipment"). Omit it otherwise.
             "transaction_data": {
                 "first_transaction": True,
                 "storage": "store",
